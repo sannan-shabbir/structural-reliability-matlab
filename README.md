@@ -2,43 +2,66 @@
 
 Research code from my undergraduate work at NUST (December 2022 to mid 2023) on estimating the **probability of failure** `pf = P(g(X) < 0)` of a structure, where `g` is a limit-state function and `X` are random inputs. The aim was to replace expensive brute-force Monte Carlo with a Kriging (Gaussian process) surrogate that is refined only where it matters, and then to extend that to two failure modes at once.
 
-**Status: closed (mid 2023).** A three-stage study, kept as a research log.
+**Status: the study closed in mid 2023. The scripts were corrected in December 2026** (see [Corrections](#corrections-december-2026)). The original 2022-23 code is in the git history.
 
-## Findings
+## Results
 
-1. **Crude Monte Carlo was validated against the exact answer** for a two-variable limit state (pf 0.1856 vs. 0.1855) and applied to a cantilever beam with random loads (pf about 0.040). Reproduced in 2026 with `monte-carlo/check_results.m`.
-2. **AK-MCS was implemented for a single failure mode** with the DACE Kriging toolbox: Latin hypercube start, active learning on a Monte Carlo population, stopping at `min U >= 2`.
-3. **Extending AK-MCS to two failure modes exposed a structural limit**: DACE fits one independent surrogate per output, so the two limit states cannot share information. This pointed to a multi-task Gaussian process, which was set up as the next model. The study closed at that point.
+Run in MATLAB R2026b with the Statistics and Machine Learning Toolbox, fixed random seed (`rng(1)`).
 
-## 1. Monte Carlo simulation (`monte-carlo/`), Dec 2022: working
+| Problem | Method | pf | True-model calls |
+|---|---|---|---|
+| `g = X1 - X2` | exact | 0.1855 | |
+| | Monte Carlo | 0.1855 | 1,000,000 |
+| | AK-MCS | 0.1855 | 28 |
+| Cantilever beam | Monte Carlo | 0.0403 | 100,000 |
+| | AK-MCS | 0.0403 | 17 |
+| Two failure modes, mode 1 | Monte Carlo | 0.1855 | 1,000,000 |
+| | AK-MCS | 0.1855 | 35 for both modes |
+| Two failure modes, mode 2 | Monte Carlo | 0.5833 | 1,000,000 |
+| | AK-MCS | 0.5833 | (same 35) |
 
-Two textbook problems, solved by crude Monte Carlo sampling.
+Each AK-MCS run is compared with plain Monte Carlo on the same samples. The beam estimate depends on which 100,000 samples are drawn: `q2` gives 0.0418 and the runs above 0.0403, a spread consistent with sampling error.
 
-| Problem | Limit state | Result |
-|---|---|---|
-| Q1, two normal variables | `g = X1 - X2`, X1 ~ N(120, 20²), X2 ~ N(100, 10²) | pf = 0.1856 with 10⁶ samples; exact value 0.1855 |
-| Q2, cantilever beam tip displacement | `g = D - 4L³/(Ewt) · sqrt((Py/t²)² + (Px/w²)²)` with random loads Px ~ N(500, 100²), Py ~ N(1000, 100²) | pf ≈ 0.040 with 10⁵ samples |
+## 1. Monte Carlo simulation (`monte-carlo/`), Dec 2022
 
-The original scripts are kept as written. `q1_two_variable_limit_state.m` uses only 20 samples (a first test), and `q2_cantilever_tip_displacement.m` recomputes the whole sample vector inside its loop, which gives the right answer but scales quadratically. `check_results.m` (added in 2026) reproduces the numbers above with vectorised code and runs in MATLAB or GNU Octave.
+| Problem | Limit state |
+|---|---|
+| Q1, two normal variables | `g = X1 - X2`, X1 ~ N(120, 20²), X2 ~ N(100, 10²) |
+| Q2, cantilever beam tip displacement | `g = D - 4L³/(Ewt) · sqrt((Py/t²)² + (Px/w²)²)` with random loads Px ~ N(500, 100²), Py ~ N(1000, 100²); D = 3, E = 30·10⁶, L = 100, w = 2, t = 4 |
+
+Run `q1_two_variable_limit_state.m`, `q2_cantilever_tip_displacement.m` or `check_results.m`.
 
 ## 2. AK-MCS: Kriging-assisted Monte Carlo (`ak-mcs/`), 2023
 
-Active-learning Kriging with Monte Carlo (AK-MCS, Echard, Gayton and Lemaire, 2011): fit a Kriging model to a few Latin hypercube samples, evaluate it on a large Monte Carlo population, add the point the model is least sure about (smallest learning function `U`), refit, and stop when `min U >= 2`. The probability of failure is then counted on the surrogate instead of the true model.
+Active-learning Kriging with Monte Carlo (AK-MCS, Echard, Gayton and Lemaire, 2011): draw one Monte Carlo population, fit a Kriging model to a few Latin hypercube samples, predict the population, evaluate the true model where the surrogate is least sure (smallest `U = |mu| / sigma`), refit, and stop when `min U >= 2`. The probability of failure is then counted on the surrogate.
 
 | File | Status |
 |---|---|
-| `akmcs_v1_first_attempt.m` | First draft; uses variables before defining them, kept to show the progression. |
-| `akmcs_v2_single_output.m` | Complete loop for one limit state, using the DACE toolbox (`dacefit`, `predictor`). |
-| `akmcs_v3_two_outputs_attempt.m` | Extension to two limit states. Stops with an error: DACE fits one surrogate per output, so a two-column `Y` does not work. This is what led to stage 3. |
+| `akmcs_v2_single_output.m` | One failure mode, on the two-variable problem and the beam. |
+| `akmcs_v3_two_outputs_attempt.m` | Two failure modes, one surrogate per mode. The two modes are simple test functions, and every sample that fails mode 1 also fails mode 2. |
+| `akmcs_v1_first_attempt.m` | First draft, kept unchanged as history. Does not run. |
 
-Known issue in v2 and v3: the learning function is computed as `|mu| / MSE`, while AK-MCS defines it as `|mu| / sigma` with `sigma = sqrt(MSE)`.
+Run the scripts from inside `ak-mcs/`.
 
-AK-MCS has not been re-run since 2023; the scripts are kept as they were. Requirements: the DACE Kriging toolbox for MATLAB (Lophaven, Nielsen and Søndergaard, DTU 2002), not included here. `lhsnorm` is in MATLAB's Statistics Toolbox; `octave-compat/lhsnorm.m` provides it for Octave.
+## 3. Multi-task Gaussian process (`mtgp/`), 2023: set up, not integrated, not runnable
 
-## 3. Multi-task Gaussian process (`mtgp/`), 2023: set up, not integrated
+To model both limit states jointly, `mtgp_two_task_model.m` sets up a two-task GP (task covariance of full rank, squared-exponential input kernel) on the same Latin hypercube training data, using Edwin Bonilla's MTGP package for MATLAB (multi-task GP prediction, Bonilla, Chai and Williams, NIPS 2007). The package and my modified copy of its toy example are not included here because they are not my code. The script sets up training, hyperparameter learning and prediction, but was never connected back into the AK-MCS loop. It is unfinished and untested: `x` and `Y` are used in the prediction and plotting steps without being defined, and it stops with a message if the package is missing.
 
-To model both limit states jointly, `mtgp_two_task_model.m` sets up a two-task GP (task covariance of full rank, squared-exponential input kernel) on the same Latin hypercube training data, using Edwin Bonilla's MTGP package for MATLAB (multi-task GP prediction, Bonilla, Chai and Williams, NIPS 2007). The package and my modified copy of its toy example are not included here because they are not my code. The script sets up training, hyperparameter learning and prediction, but was never connected back into the AK-MCS loop.
+## Corrections, December 2026
+
+| Where | Was | Now |
+|---|---|---|
+| Q1 | 20 samples | 1,000,000 samples, compared with the exact value |
+| Q2 | recomputed all samples inside a loop | computed once |
+| All runs | no seed, or the legacy seed syntax | `rng(1)` |
+| AK-MCS Kriging | DACE toolbox (not included, so the scripts did not run) | MATLAB `fitrgp` |
+| AK-MCS learning function | `abs(mu / MSE)` | `abs(mu) / sqrt(MSE)` |
+| AK-MCS population | redrawn every round, no iteration limit in v2 | one fixed population, iteration limit |
+| `lhsnorm` calls | standard deviation passed where MATLAB expects a variance | variance passed |
+| Two-output script | one `min` over two columns returned two samples | one surrogate per mode, one sample per round |
+
+An earlier version of this README said DACE cannot fit two outputs. Its manual says it can, with shared correlation parameters.
 
 ## Where it stopped
 
-The study ended when the undergraduate project closed. Picking it up would mean fixing the learning function, putting the multi-task model inside the active-learning loop with a stopping rule over both tasks, and comparing the number of true-model calls against crude Monte Carlo at equal accuracy.
+Open: putting the multi-task model inside the active-learning loop with a stopping rule over both tasks.
