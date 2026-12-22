@@ -65,4 +65,4 @@ data  = {covfunc_x, xtrain, ytrain, M, irank, nx, ind_kf_train, ind_kx_train};
 if (PLOT_DATA)
     plot_predictions(x,  Y, D, Ypred, Vpred, ind_kf_train, ind_kx_train);
     figure, plot(nl); title('Negative Marginal log-likelihood');
-end
+end

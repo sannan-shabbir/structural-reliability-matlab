@@ -39,7 +39,7 @@ Active-learning Kriging with Monte Carlo (AK-MCS, Echard, Gayton and Lemaire, 20
 |---|---|
 | `akmcs_v2_single_output.m` | One failure mode, on the two-variable problem and the beam. |
 | `akmcs_v3_two_outputs_attempt.m` | Two failure modes, one surrogate per mode. The two modes are simple test functions, and every sample that fails mode 1 also fails mode 2. |
-| `akmcs_v1_first_attempt.m` | First draft, kept unchanged as history. Does not run. |
+| `akmcs_v1_first_attempt.m` | First draft, kept as history with a note added on top. Does not run. |
 
 Run the scripts from inside `ak-mcs/`.
 
