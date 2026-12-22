@@ -1,20 +1,19 @@
-%Question2
+%Question2: cantilever beam, failure when the tip moves more than D
+rng(1);                              % same random numbers on every run
 nsample = 100000;
-D = 3;
-E = 30*10^(6);
-L = 100;
-w = 2;
-t = 4;
+D = 3;                               % allowed tip displacement
+E = 30*10^(6);                       % Young's modulus
+L = 100;                             % length
+w = 2;                               % width
+t = 4;                               % thickness
 px = normrnd(500,100, nsample, 1);
 py = normrnd(1000,100,nsample,1);
-I = 0;
-for i=1:nsample
-    %y = D - (4*(L^3)/(E*w*t))*sqrt(square(py/t^2)+square(px/w^2));
-    y = D - (4*(L^3)/(E*w*t))*sqrt(((py/t^2).^2)+((px/w^2).^2));
-    if y(i) < 0
-        I = I+1;
-    end
 
-end
-disp(I)
-pf = I/nsample
+% computed once for all samples (the old loop recomputed all of them
+% on every pass)
+y  = D - (4*(L^3)/(E*w*t))*sqrt(((py/t^2).^2)+((px/w^2).^2));
+I  = sum(y < 0);
+pf = I/nsample;
+
+fprintf('failures = %d of %d\n', I, nsample);
+fprintf('pf (Monte Carlo) = %.4f\n', pf);

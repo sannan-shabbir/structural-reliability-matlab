@@ -1,55 +1,56 @@
-%Currently error in code because Y is a matrix and not a column vector.
-%Dacefit does not fit two different output function under one surrogate
-%model, hence moving to a MTGP model (multi-task Gaussian Process) instead
-%of fitting two seperate surrogate models.
+% AK-MCS for two failure modes, one Kriging surrogate per mode.
+% Run from this folder. Needs the Statistics and Machine Learning Toolbox.
+%
+% One call of output_function gives both Y1 and Y2, so every new point
+% improves both surrogates. The loop stops when both are sure about every
+% sample (min U >= 2). The two surrogates share no information; sharing it
+% was the idea behind the multi-task model in ../mtgp.
+%
+% Y1 = x1 - x2 and Y2 = 2*x1 - 2.5*x2 are simple test functions. Every
+% sample that fails mode 1 also fails mode 2.
+clc; clear; close all
+rng(1);
 
-clc; clear; close
-
-%% Initialize variables and set parameters
-
-testing_sample_size = 1e6;
+N = 1e6;
 lhs_samples = 7;
-mean_squared_error = zeros(testing_sample_size, 1);
-predicted_values = zeros(testing_sample_size, 1);
-Uval = 0;
-iteration = 0;
-max_iterations = 1e4; % maximum number of iterations for testing
-training_samples=zeros(max_iterations+lhs_samples,2);
-Y=zeros(max_iterations+lhs_samples,2);
+max_iterations = 200;
 
-%% Train the surrogate model
+population = [normrnd(120, 20, N, 1), normrnd(100, 10, N, 1)];
 
-training_samples = [lhsnorm(120, 20, lhs_samples), lhsnorm(100, 10, lhs_samples)];
-[Y1,Y2] = output_function(training_samples(:,1), training_samples(:,2));
-Y=[Y1,Y2]; %Y is the output of training data
-[dmodel, perf] = dacefit(training_samples, Y, @regpoly0, @corrgauss, [10, 10], [0.001, 0.001], [100, 100]); %Enter Y1 for first task and Y2 for second task
+% lhsnorm takes a variance, not a standard deviation
+S = [lhsnorm(120, 20^2, lhs_samples), lhsnorm(100, 10^2, lhs_samples)];
+[Y1, Y2] = output_function(S(:,1), S(:,2));
+Y = [Y1, Y2];
 
-%% Test the surrogate model
+used = false(N, 1);
+converged = false;
+P = zeros(N, 2);
+U = zeros(N, 2);
+for iteration = 0:max_iterations
+    for k = 1:2
+        model = fit_kriging(S, Y(:,k));
+        [P(:,k), sd] = predict(model, population);
+        U(:,k) = abs(P(:,k)) ./ sd;
+    end
 
-while Uval < 2 && iteration < max_iterations
-    iteration = iteration + 1;
-    
-    % Generate normal samples
-    normal_array = [normrnd(120, 20, testing_sample_size, 1), normrnd(100, 10, testing_sample_size, 1)];
+    Umin = min(U, [], 2);      % the less certain of the two modes, per sample
+    Umin(used) = Inf;
+    [Uval, index] = min(Umin); % one sample, not one per column
+    if Uval >= 2
+        converged = true;
+        break
+    end
+    if iteration == max_iterations, break, end
 
-    % Compute predicted value and MSE for each sample
-    [predicted_values, mean_squared_error] = predictor(normal_array, dmodel);
-
-    % Compute U function input and additional test data
-    U = abs(predicted_values ./ mean_squared_error);
-    [Uval, index] = min(U);
-    additional_test_data = normal_array(index, :);
-
-    % Concatenate data and retrain the surrogate model
-    [y1,y2] = output_function(additional_test_data(1),additional_test_data(2));
-    y=[y1,y2]; %y is output of testing data
-    training_samples = [training_samples; additional_test_data];
-    Y = [Y; y];
-    [dmodel, perf] = dacefit(training_samples, Y, @regpoly0, @corrgauss, [10, 10], [0.001, 0.001], [100, 100]);
+    used(index) = true;
+    x = population(index, :);
+    [y1, y2] = output_function(x(1), x(2));
+    S = [S; x];
+    Y = [Y; y1, y2];
 end
 
-%% Compute probability of failure (pf)
-
-c = sum(predicted_values < 0, 'all');
-pf = c / testing_sample_size;
-display(pf);
+[T1, T2] = output_function(population(:,1), population(:,2));  % check only
+fprintf('converged (min U >= 2): %d\n', converged);
+fprintf('true-model calls:       %d\n', size(S,1));
+fprintf('mode 1: pf AK-MCS %.4f, plain Monte Carlo %.4f\n', mean(P(:,1) < 0), mean(T1 < 0));
+fprintf('mode 2: pf AK-MCS %.4f, plain Monte Carlo %.4f\n', mean(P(:,2) < 0), mean(T2 < 0));

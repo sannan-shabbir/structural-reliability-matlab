@@ -1,40 +1,61 @@
-clc; clear; close
-% Initialize variables and set parameters
-testing_sample_size = 1e6;
-lhs_samples = 7;
-MSE = zeros(testing_sample_size, 1);
-P = zeros(testing_sample_size, 1);
-normal_array1 = zeros(testing_sample_size, 1);
-normal_array2 = zeros(testing_sample_size, 1);
-Uval = 0;
+% AK-MCS for one failure mode (Echard, Gayton and Lemaire, 2011).
+% Run from this folder. Needs the Statistics and Machine Learning Toolbox.
+%
+% 1. Draw one Monte Carlo population and keep it.
+% 2. Evaluate the true model at a few Latin hypercube points.
+% 3. Fit a Kriging surrogate and predict the whole population.
+% 4. U = |prediction| / standard deviation. A small U means the surrogate is
+%    unsure whether that sample fails.
+% 5. If min U < 2, evaluate the true model at that sample, refit, repeat.
+% 6. pf = share of the population the surrogate predicts as failed.
+clc; clear; close all
+rng(1);
 
-% Train the surrogate model
-S = [lhsnorm(120, 20, lhs_samples), lhsnorm(100, 10, lhs_samples)];
-Y = output_function(S(:,1), S(:,2));
-[dmodel, perf] = dacefit(S, Y, @regpoly0, @corrgauss, [10, 10], [0.001, 0.001], [100, 100]);
+problems = {
+  % name            limit state              means       std devs   population  start points
+  'two-variable',   @(a,b) a - b,            [120 100],  [20 10],   1e6,        7
+  'cantilever',     @cantilever_limit_state, [500 1000], [100 100], 1e5,        12
+};
+max_iterations = 200;
 
-% Test the surrogate model
-while Uval < 2
-    % Generate normal samples
-    normal_array = [normrnd(120, 20, testing_sample_size, 1), normrnd(100, 10, testing_sample_size, 1)];
+for p = 1:size(problems, 1)
+    [name, g, mu, sigma, N, lhs_samples] = problems{p,:};
 
-    % Compute predicted value and MSE for each sample
-    [P, MSE] = predictor(normal_array, dmodel);
+    % One fixed population for the whole run
+    population = [normrnd(mu(1), sigma(1), N, 1), normrnd(mu(2), sigma(2), N, 1)];
 
-    % Compute U function input and additional test data
-    U = abs(P ./ MSE);
-    [Uval, index] = min(U);
-    additional_test_data = normal_array(index, :);
+    % Initial design. lhsnorm takes a variance, not a standard deviation.
+    S = [lhsnorm(mu(1), sigma(1)^2, lhs_samples), lhsnorm(mu(2), sigma(2)^2, lhs_samples)];
+    Y = g(S(:,1), S(:,2));
 
-    % Concatenate data and retrain the surrogate model
-    % y = output_function(additional_test_data(index,1),additional_test_data(index,2));
-    y = output_function(additional_test_data(1),additional_test_data(2));
-    S = [S; additional_test_data];
-    Y = [Y; y];
-    [dmodel, perf] = dacefit(S, Y, @regpoly0, @corrgauss, [10, 10], [0.001, 0.001], [100, 100]);
+    used = false(N, 1);
+    converged = false;
+    for iteration = 0:max_iterations
+        model = fit_kriging(S, Y);
+        [P, sd] = predict(model, population);
+
+        U = abs(P) ./ sd;              % sd = sqrt(MSE)
+        U(used) = Inf;                 % do not pick the same sample twice
+        [Uval, index] = min(U);
+        if Uval >= 2
+            converged = true;
+            break
+        end
+        if iteration == max_iterations, break, end
+
+        used(index) = true;
+        x = population(index, :);
+        S = [S; x];
+        Y = [Y; g(x(1), x(2))];
+    end
+
+    pf     = mean(P < 0);
+    pf_mcs = mean(g(population(:,1), population(:,2)) < 0);  % check only
+    cov_pf = sqrt((1 - pf) / (pf * N));
+
+    fprintf('\n%s\n', name);
+    fprintf('  converged (min U >= 2):  %d\n', converged);
+    fprintf('  true-model calls:        %d\n', size(S,1));
+    fprintf('  pf, AK-MCS:              %.4f (sampling CoV %.3f)\n', pf, cov_pf);
+    fprintf('  pf, plain Monte Carlo:   %.4f (%d calls, same samples)\n', pf_mcs, N);
 end
-
-% Compute probability of failure (pf)
-c = sum(P < 0, 'all');
-pf = c / testing_sample_size;
-display(pf);

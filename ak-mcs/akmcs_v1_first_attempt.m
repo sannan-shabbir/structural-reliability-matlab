@@ -1,3 +1,6 @@
+% HISTORY, DOES NOT RUN: first draft from 2023, kept unchanged below.
+% Use akmcs_v2_single_output.m instead.
+
 %10e2 samples taken at the moment cause the program takes too long for
 %testing
 %Generating model %%LHS never in the pf range
