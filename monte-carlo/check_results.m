@@ -1,7 +1,7 @@
 % Reproduces the Monte Carlo results quoted in the README (added Dec 2026).
 % Runs in MATLAB or in GNU Octave with the statistics package.
 if exist('OCTAVE_VERSION', 'builtin'), pkg load statistics; end
-rand('seed', 1); randn('seed', 1);
+rng(1);
 
 % Q1: g = X1 - X2, X1 ~ N(120, 20^2), X2 ~ N(100, 10^2)
 N  = 1e6;

@@ -1,5 +1,12 @@
 %%output_function.m calculates the output matrix [Y1,Y2]
 clc; clear; close
+
+% UNFINISHED AND UNTESTED (note added December 2026).
+% Needs Edwin Bonilla's MTGP package, which is not in this repository.
+% From reading the code: x and Y used in sections 4 and 5 are never defined,
+% and it was never connected to the active-learning loop.
+assert(exist('learn_mtgp', 'file') == 2, ...
+    'Unfinished script: the MTGP package is not on the path. See README.')
  
         
 PLOT_DATA       = 1; %code generates plot of the data
@@ -58,4 +65,4 @@ data  = {covfunc_x, xtrain, ytrain, M, irank, nx, ind_kf_train, ind_kx_train};
 if (PLOT_DATA)
     plot_predictions(x,  Y, D, Ypred, Vpred, ind_kf_train, ind_kx_train);
     figure, plot(nl); title('Negative Marginal log-likelihood');
-end
+end
